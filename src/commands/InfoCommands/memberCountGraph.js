@@ -50,6 +50,7 @@ module.exports = {
             .setDescription(`Total: **${totalMembers}**\nMembers: **${humanMembers}**\nBots: **${botMembers}**\nLast 24h: **${last24Hours}**\nLast 7 days: **${last7Days}**`)
             .setImage(chartUrl)
             .setFooter({ text: `Member count ${client.config.devBy}` })
+            .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
     },
