@@ -1,41 +1,69 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
-const ecoS = require('../../schemas/economySystem');
-
-var timeout = [];
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const economySchema = require('../../schemas/economySchema');
 
 module.exports = {
     usableInDms: false,
-    category: 'Economy',
+    category: "Economy",
     data: new SlashCommandBuilder()
-    .setName('withdraw')
-    .setDescription('Withdraw money from your bank to wallet.')
-    .addNumberOption(option => option.setName('amount').setDescription('The amount to withdraw').setRequired(true)),
+        .setName('withdraw')
+        .setDescription('Withdraw money from your bank')
+        .addStringOption(option => 
+            option.setName('amount')
+                .setDescription('Amount to withdraw (number or "all")')
+                .setRequired(true)),
+        
     async execute(interaction, client) {
-
-        const { options, guild, user } = interaction;
-        let data = await ecoS.findOne({ Guild: guild.id, User: user.id });
-
-        const amount = options.getNumber('amount');
-
-        if (!data) return await interaction.reply({ content: "You don't have an account, create one using \`economy-create account\`", flags: MessageFlags.Ephemeral });
-        else {
-            if (data.Bank < amount) return await interaction.reply({ content: `Your trying to withdraw **$${amount}** while you only have **$${data.Bank}** available to do so...`})
-
-            data.Bank -= amount;
-            data.Wallet += amount;
-            data.CommandsRan += 1;
-            data.save();
-
-            const embed = new EmbedBuilder()
-            .setAuthor({ name: `Economy System ${client.config.devBy}` })
-            .setTitle(`${client.user.username} Economy System ${client.config.arrowEmoji}`)
-            .setThumbnail(client.user.displayAvatarURL())
-            .setColor(client.config.embedEconomy)
-            .setFooter({ text: `${guild.name}'s Economy`, iconURL: guild.iconURL() })
-            .setDescription(`You successfully withdrew **$${amount}** to your wallet \n\n• Run \`/account view\` to view your new info.`)
-            .setTimestamp()
-
-            await interaction.reply({ embeds: [embed] });
+        const { guild, user } = interaction;
+        const amountInput = interaction.options.getString('amount');
+        
+        let data = await economySchema.findOne({ Guild: guild.id, User: user.id });
+        
+        if (!data) {
+            return interaction.reply({
+                content: "You don't have an economy account yet. Create one using `/economy create`!",
+                ephemeral: true
+            });
         }
+        
+        let amount;
+
+        if (amountInput.toLowerCase() === 'all') {
+            amount = data.Bank;
+        } else {
+            amount = parseInt(amountInput);
+
+            if (isNaN(amount) || amount <= 0) {
+                return interaction.reply({
+                    content: "Please enter a valid positive amount or 'all'.",
+                    ephemeral: true
+                });
+            }
+        }
+
+        if (amount > data.Bank) {
+            return interaction.reply({
+                content: `You don't have that much money in your bank. You only have **$${data.Bank.toLocaleString()}**.`,
+                ephemeral: true
+            });
+        }
+
+        data.Bank -= amount;
+        data.Wallet += amount;
+        data.CommandsRan += 1;
+        
+        await data.save();
+        
+        const embed = new EmbedBuilder()
+            .setColor(client.config.embedEconomyColor || '#00FF00')
+            .setTitle('💸 Money Withdrawn')
+            .setDescription(`You have withdrawn **$${amount.toLocaleString()}** from your bank.`)
+            .addFields(
+                { name: '💰 New Wallet Balance', value: `$${data.Wallet.toLocaleString()}`, inline: true },
+                { name: '🏦 New Bank Balance', value: `$${data.Bank.toLocaleString()}`, inline: true }
+            )
+            .setFooter({ text: `${guild.name} Economy`, iconURL: guild.iconURL() })
+            .setTimestamp();
+            
+        return interaction.reply({ embeds: [embed] });
     }
-}
+};
